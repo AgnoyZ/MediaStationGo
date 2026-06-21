@@ -316,3 +316,12 @@ func TestScanSkipsHardlinkDuplicate(t *testing.T) {
 		t.Fatalf("Skipped = %d, want 1", res.Skipped)
 	}
 }
+
+func TestMediaContainerFromCASName(t *testing.T) {
+	if got := mediaContainerFromName("Movie.2026.mkv.cas", ".cas"); got != "mkv" {
+		t.Fatalf("container = %q, want mkv", got)
+	}
+	if got := mediaContainerFromName("Movie.2026.cas", ".cas"); got != "cas" {
+		t.Fatalf("container without inner video extension = %q, want cas", got)
+	}
+}
