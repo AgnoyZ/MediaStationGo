@@ -211,7 +211,7 @@ func (p *cloudDrive2Provider) Resolve(ctx context.Context, fileRef string) (*Dir
 	if ref == "/" {
 		return nil, fmt.Errorf("%s: file reference required", p.name)
 	}
-	if p.typ == TypeOpenList && isCloudVideoPlaybackCandidate(ref) {
+	if p.typ == TypeOpenList && isOpenListVideoPlaybackCandidate(ref) {
 		if p.apiBase == nil {
 			return nil, fmt.Errorf("%s: pure 302 playback requires an OpenList API server address; configure server/api_url so /api/fs/get can return raw_url", p.name)
 		}
@@ -554,6 +554,18 @@ func isCloudVideoPlaybackCandidate(fileRef string) bool {
 	default:
 		return false
 	}
+}
+
+func isOpenListVideoPlaybackCandidate(fileRef string) bool {
+	if isCloudVideoPlaybackCandidate(fileRef) {
+		return true
+	}
+	fileRef = strings.TrimSpace(fileRef)
+	if !strings.EqualFold(path.Ext(fileRef), ".cas") {
+		return false
+	}
+	base := strings.TrimSuffix(path.Base(fileRef), path.Ext(fileRef))
+	return isCloudVideoPlaybackCandidate(base)
 }
 
 func (p *cloudDrive2Provider) validate() error {

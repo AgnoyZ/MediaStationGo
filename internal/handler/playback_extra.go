@@ -74,7 +74,7 @@ func externalPlayersHandler(svc *service.Container) gin.HandlerFunc {
 			return
 		}
 		token := externalPlaybackToken(c, svc, m.ID, m.DurationSec)
-		streamURL := absoluteRequestURL(c, "/api/stream/"+m.ID+"?token="+url.QueryEscape(token)+externalProfileQuery(c))
+		streamURL := externalPlaybackURL(c, svc, "/api/stream/"+m.ID+"?token="+url.QueryEscape(token)+externalProfileQuery(c))
 		escapedStream := url.QueryEscape(streamURL)
 		c.JSON(http.StatusOK, gin.H{
 			"url": streamURL,
@@ -100,7 +100,7 @@ func externalURLHandler(svc *service.Container) gin.HandlerFunc {
 		}
 		token := externalPlaybackToken(c, svc, m.ID, m.DurationSec)
 		c.JSON(http.StatusOK, gin.H{
-			"url": absoluteRequestURL(c, "/api/stream/"+m.ID+"?token="+url.QueryEscape(token)+externalProfileQuery(c)),
+			"url": externalPlaybackURL(c, svc, "/api/stream/"+m.ID+"?token="+url.QueryEscape(token)+externalProfileQuery(c)),
 		})
 	}
 }
@@ -135,6 +135,63 @@ func externalPlaybackToken(c *gin.Context, svc *service.Container, mediaID strin
 		return ""
 	}
 	return token
+}
+
+func externalPlaybackURL(c *gin.Context, svc *service.Container, path string) string {
+	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
+		return path
+	}
+	if origin := requestPublicOrigin(c); origin != "" {
+		return joinBaseAndPath(origin, path)
+	}
+	if svc != nil {
+		if base := service.PublicServerURL(c.Request.Context(), svc.Repo, svc.Cfg); base != "" {
+			return joinBaseAndPath(base, path)
+		}
+	}
+	return absoluteRequestURL(c, path)
+}
+
+func requestPublicOrigin(c *gin.Context) string {
+	if c == nil {
+		return ""
+	}
+	for _, header := range []string{"X-MediaStation-Public-Origin", "X-Forwarded-Origin"} {
+		raw := strings.TrimSpace(c.GetHeader(header))
+		if raw == "" {
+			continue
+		}
+		if origin := sanitizePublicOrigin(raw); origin != "" {
+			return origin
+		}
+	}
+	return ""
+}
+
+func sanitizePublicOrigin(raw string) string {
+	raw = strings.TrimSpace(strings.Split(raw, ",")[0])
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return ""
+	}
+	u.Scheme = scheme
+	u.User = nil
+	u.Path = ""
+	u.RawPath = ""
+	u.RawQuery = ""
+	u.Fragment = ""
+	return strings.TrimRight(u.String(), "/")
+}
+
+func joinBaseAndPath(base, path string) string {
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	return strings.TrimRight(base, "/") + path
 }
 
 func absoluteRequestURL(c *gin.Context, path string) string {
