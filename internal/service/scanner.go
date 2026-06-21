@@ -46,6 +46,23 @@ var videoExtensions = map[string]struct{}{
 	".mpg":  {},
 	".mpeg": {},
 	".strm": {},
+	// OpenList-CAS exposes restorable video metadata as .cas files. The
+	// storage backend turns them into a temporary playable source at resolve time.
+	".cas": {},
+}
+
+func mediaContainerFromName(name, ext string) string {
+	ext = strings.ToLower(ext)
+	if ext == ".cas" {
+		base := strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
+		innerExt := strings.ToLower(filepath.Ext(base))
+		if innerExt != "" && innerExt != ".cas" {
+			if _, ok := videoExtensions[innerExt]; ok {
+				return strings.TrimPrefix(innerExt, ".")
+			}
+		}
+	}
+	return strings.TrimPrefix(ext, ".")
 }
 
 func mediaContainerFromName(name, ext string) string {
