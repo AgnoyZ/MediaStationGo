@@ -27,6 +27,7 @@ import (
 	"github.com/ShukeBta/MediaStationGo/internal/config"
 	"github.com/ShukeBta/MediaStationGo/internal/model"
 	"github.com/ShukeBta/MediaStationGo/internal/repository"
+	"github.com/ShukeBta/MediaStationGo/internal/service/cloud"
 )
 
 // videoExtensions lists the file extensions treated as media. Matches the
@@ -45,6 +46,42 @@ var videoExtensions = map[string]struct{}{
 	".mpg":  {},
 	".mpeg": {},
 	".strm": {},
+}
+
+func mediaContainerFromName(name, ext string) string {
+	ext = strings.ToLower(ext)
+	if ext == ".cas" {
+		base := strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
+		innerExt := strings.ToLower(filepath.Ext(base))
+		if innerExt != "" && innerExt != ".cas" {
+			if _, ok := videoExtensions[innerExt]; ok {
+				return strings.TrimPrefix(innerExt, ".")
+			}
+		}
+	}
+	return strings.TrimPrefix(ext, ".")
+}
+
+func openListCASVideoName(name string) bool {
+	ext := strings.ToLower(filepath.Ext(strings.TrimSpace(name)))
+	if ext != ".cas" {
+		return false
+	}
+	base := strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
+	innerExt := strings.ToLower(filepath.Ext(base))
+	if innerExt == "" || innerExt == ".cas" {
+		return false
+	}
+	_, ok := videoExtensions[innerExt]
+	return ok
+}
+
+func cloudVideoMediaName(typ, name string) bool {
+	ext := strings.ToLower(filepath.Ext(strings.TrimSpace(name)))
+	if _, ok := videoExtensions[ext]; ok {
+		return true
+	}
+	return strings.EqualFold(strings.TrimSpace(typ), cloud.TypeOpenList) && openListCASVideoName(name)
 }
 
 // ScannerService walks libraries on disk and upserts model.Media rows.
@@ -1301,8 +1338,7 @@ func (s *ScannerService) scanCloudLibrary(ctx context.Context, lib *model.Librar
 				}
 				continue
 			}
-			ext := strings.ToLower(filepath.Ext(entry.Name))
-			if _, ok := videoExtensions[ext]; !ok {
+			if !cloudVideoMediaName(typ, entry.Name) {
 				continue
 			}
 			ref := cloudEntryRef(typ, entry.ID, entry.PickCode)
@@ -1613,7 +1649,7 @@ func (s *ScannerService) ingestCloudFile(ctx context.Context, lib *model.Library
 		Year:         year,
 		Path:         path,
 		SizeBytes:    size,
-		Container:    strings.TrimPrefix(ext, "."),
+		Container:    mediaContainerFromName(name, ext),
 		STRMURL:      expectedSTRMURL,
 		ScrapeStatus: "pending",
 	}
@@ -1991,7 +2027,7 @@ func (s *ScannerService) ingestFile(ctx context.Context, lib *model.Library, pat
 		Year:      year,
 		Path:      path,
 		SizeBytes: size,
-		Container: strings.TrimPrefix(ext, "."),
+		Container: mediaContainerFromName(path, ext),
 		FileID:    fileID,
 	}
 	if ext == ".strm" {
@@ -2268,7 +2304,13 @@ func cloudMediaPath(typ, ref string) string {
 }
 
 func cloudMediaDedupeKey(lib *model.Library, dirID, name string, size int64) string {
-	base := strings.TrimSpace(strings.TrimSuffix(filepath.Base(name), filepath.Ext(name)))
+	typ := ""
+	if lib != nil {
+		if mount, ok := ParseCloudLibraryMount(lib.Path); ok {
+			typ = mount.Provider
+		}
+	}
+	base := cloudMediaSidecarBase(typ, filepath.Base(name))
 	if base == "" {
 		return ""
 	}

@@ -138,7 +138,7 @@ const (
 // CleanQuery converts a filename like "Inception.2010.1080p.BluRay.x264.mkv"
 // into a TMDb-friendly title plus an optional year hint.
 func CleanQuery(raw string) (title string, year int) {
-	name := strings.TrimSuffix(filepath.Base(raw), filepath.Ext(raw))
+	name := cleanQueryBaseName(raw)
 	lower := strings.ToLower(name)
 
 	if m := yearPattern.FindStringSubmatch(lower); len(m) >= 2 {
@@ -189,6 +189,19 @@ func CleanQuery(raw string) (title string, year int) {
 	}
 	title = strings.TrimSpace(strings.Join(out, " "))
 	return title, year
+}
+
+func cleanQueryBaseName(raw string) string {
+	name := filepath.Base(raw)
+	ext := filepath.Ext(name)
+	name = strings.TrimSuffix(name, ext)
+	if strings.EqualFold(ext, ".cas") {
+		innerExt := filepath.Ext(name)
+		if _, ok := videoExtensions[strings.ToLower(innerExt)]; ok && !strings.EqualFold(innerExt, ".cas") {
+			name = strings.TrimSuffix(name, innerExt)
+		}
+	}
+	return name
 }
 
 func isASCIIWord(s string) bool {

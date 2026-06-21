@@ -13,6 +13,7 @@ import (
 	"github.com/ShukeBta/MediaStationGo/internal/config"
 	"github.com/ShukeBta/MediaStationGo/internal/model"
 	"github.com/ShukeBta/MediaStationGo/internal/repository"
+	"github.com/ShukeBta/MediaStationGo/internal/service/cloud"
 )
 
 func newScannerTestEnv(t *testing.T) (*ScannerService, *repository.Container) {
@@ -314,5 +315,42 @@ func TestScanSkipsHardlinkDuplicate(t *testing.T) {
 	}
 	if res.Skipped != 1 {
 		t.Fatalf("Skipped = %d, want 1", res.Skipped)
+	}
+}
+
+func TestMediaContainerFromCASName(t *testing.T) {
+	if got := mediaContainerFromName("Movie.2026.mkv.cas", ".cas"); got != "mkv" {
+		t.Fatalf("container = %q, want mkv", got)
+	}
+	if got := mediaContainerFromName("Movie.2026.cas", ".cas"); got != "cas" {
+		t.Fatalf("container without inner video extension = %q, want cas", got)
+	}
+}
+
+func TestCASVideoNameScope(t *testing.T) {
+	if _, ok := videoExtensions[".cas"]; ok {
+		t.Fatal(".cas must not be treated as a global video extension")
+	}
+	if !cloudVideoMediaName(cloud.TypeOpenList, "Movie.2026.mkv.cas") {
+		t.Fatal("OpenList should accept restorable CAS files with an inner video extension")
+	}
+	if cloudVideoMediaName(cloud.TypeCloudDrive2, "Movie.2026.mkv.cas") {
+		t.Fatal("non-OpenList providers should not treat CAS metadata as playable video")
+	}
+	if cloudVideoMediaName(cloud.TypeOpenList, "Movie.2026.cas") {
+		t.Fatal("OpenList CAS without an inner video extension should not be scanned as video")
+	}
+}
+
+func TestOpenListCASSidecarAndDedupeBase(t *testing.T) {
+	if got := cloudMediaSidecarBase(cloud.TypeOpenList, "Movie.2026.mkv.cas"); got != "movie.2026" {
+		t.Fatalf("sidecar base = %q, want movie.2026", got)
+	}
+	if got := cloudMediaSidecarBase(cloud.TypeCloudDrive2, "Movie.2026.mkv.cas"); got != "movie.2026.mkv" {
+		t.Fatalf("non-OpenList sidecar base = %q, want movie.2026.mkv", got)
+	}
+	lib := &model.Library{Path: BuildCloudLibraryPath(cloud.TypeOpenList, "/", "/")}
+	if got := cloudMediaDedupeKey(lib, "/", "Movie.2026.mkv.cas", 123); got != "file:movie 2026:123" {
+		t.Fatalf("dedupe key = %q, want file:movie 2026:123", got)
 	}
 }

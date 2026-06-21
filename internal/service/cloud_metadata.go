@@ -79,7 +79,7 @@ func (s *ScannerService) cloudFileMetadata(ctx context.Context, typ, displayPath
 	if hinted, _ := pathHintMetadata(displayPath, seriesLike); hinted != nil {
 		meta = mergeCloudMetadata(meta, hinted)
 	}
-	base := strings.ToLower(strings.TrimSpace(strings.TrimSuffix(fileName, filepath.Ext(fileName))))
+	base := cloudMediaSidecarBase(typ, fileName)
 	if ref := sidecars.nfoByBase[base]; ref != "" {
 		if local, doc, err := s.readCloudNFO(ctx, typ, ref, seriesLike); err == nil && local != nil {
 			if seriesLike && doc != nil {
@@ -98,6 +98,16 @@ func (s *ScannerService) cloudFileMetadata(ctx context.Context, typ, displayPath
 		return nil
 	}
 	return meta
+}
+
+func cloudMediaSidecarBase(typ, fileName string) string {
+	name := strings.TrimSpace(fileName)
+	ext := filepath.Ext(name)
+	base := strings.TrimSpace(strings.TrimSuffix(name, ext))
+	if strings.EqualFold(strings.TrimSpace(typ), cloud.TypeOpenList) && openListCASVideoName(name) {
+		base = strings.TrimSpace(strings.TrimSuffix(base, filepath.Ext(base)))
+	}
+	return strings.ToLower(base)
 }
 
 func (s *ScannerService) readCloudNFO(ctx context.Context, typ, ref string, seriesLike bool) (*LocalMetadata, *nfoDocument, error) {

@@ -13,6 +13,18 @@ import (
 	"time"
 )
 
+func TestOpenListVideoPlaybackCandidateIncludesCAS(t *testing.T) {
+	if !isOpenListVideoPlaybackCandidate("/Movies/Movie.2026.mkv.cas") {
+		t.Fatal("OpenList CAS with an inner video extension should use /api/fs/get raw_url resolution")
+	}
+	if isCloudVideoPlaybackCandidate("/Movies/Movie.2026.mkv.cas") {
+		t.Fatal("generic CloudDrive2/WebDAV video candidates should not include CAS metadata")
+	}
+	if isOpenListVideoPlaybackCandidate("/Movies/Movie.2026.cas") {
+		t.Fatal("CAS without an inner video extension should not be treated as playable video")
+	}
+}
+
 func TestQuarkListAndResolve(t *testing.T) {
 	var gotCookie string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
