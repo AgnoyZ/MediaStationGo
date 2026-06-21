@@ -45,6 +45,23 @@ var videoExtensions = map[string]struct{}{
 	".mpg":  {},
 	".mpeg": {},
 	".strm": {},
+	// OpenList-CAS exposes restorable video metadata as .cas files. The
+	// storage backend turns them into a temporary playable source at resolve time.
+	".cas": {},
+}
+
+func mediaContainerFromName(name, ext string) string {
+	ext = strings.ToLower(ext)
+	if ext == ".cas" {
+		base := strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
+		innerExt := strings.ToLower(filepath.Ext(base))
+		if innerExt != "" && innerExt != ".cas" {
+			if _, ok := videoExtensions[innerExt]; ok {
+				return strings.TrimPrefix(innerExt, ".")
+			}
+		}
+	}
+	return strings.TrimPrefix(ext, ".")
 }
 
 // ScannerService walks libraries on disk and upserts model.Media rows.
@@ -1613,7 +1630,7 @@ func (s *ScannerService) ingestCloudFile(ctx context.Context, lib *model.Library
 		Year:         year,
 		Path:         path,
 		SizeBytes:    size,
-		Container:    strings.TrimPrefix(ext, "."),
+		Container:    mediaContainerFromName(name, ext),
 		STRMURL:      expectedSTRMURL,
 		ScrapeStatus: "pending",
 	}
@@ -1991,7 +2008,7 @@ func (s *ScannerService) ingestFile(ctx context.Context, lib *model.Library, pat
 		Year:      year,
 		Path:      path,
 		SizeBytes: size,
-		Container: strings.TrimPrefix(ext, "."),
+		Container: mediaContainerFromName(path, ext),
 		FileID:    fileID,
 	}
 	if ext == ".strm" {
